@@ -61,6 +61,12 @@ const LORD = /へこみ|跡|日焼け|黄色|あせた|黒ず|画びょう|ピ�
   // 年数で減る問題：6年で1円まで、まっすぐ減る（ガイドライン p.12〜13）。答えの割合を計算で確かめる
   const frac = { "およそ3分の2": 2 / 3, "およそ半分": 1 / 2, "ほとんど残っていない": 0 };
   check("年数で減る問題の答えが、6年で1円まで減る計算と合う", G.DEP.every((d) => { const want = Math.max(0, 1 - d.y / 6), k = Object.keys(frac).find((x) => d.good.includes(x)); return k !== undefined && Math.abs(frac[k] - want) < 0.01 && d.bad.every((b) => !b.includes(k)); }), JSON.stringify(G.DEP));
+  { // 答えだけがいちばん長い選び肢だと、読まずに長いものを選ぶだけで当たる（2026-12-22 は act 118/177）。全体の10%以下・どの種類も25%以下
+    let lg = 0, tot = 0; const per = {};
+    for (const k of G.KINDS) for (let n = 0; n < 400; n++) { const P = G.make(`${k.id}|len${n}`), L = P.opts.map((o) => [...o].length), at = P.opts.indexOf(P.ans), l = L[at] > Math.max(...L.filter((_, j) => j !== at)) ? 1 : 0; tot++; lg += l; per[k.id] = (per[k.id] || 0) + l; }
+    const worst = Object.entries(per).sort((a, b) => b[1] - a[1])[0];
+    check(`選び肢：答えだけがいちばん長い問題が全体の10%以下・どの種類も25%以下（${lg}/${tot}・最大 ${worst[0]} ${worst[1]}/400）`, lg / tot <= 0.1 && worst[1] / 400 <= 0.25, `${lg}/${tot} ${worst}`);
+  }
 }
 {
   // 今日の5問・上級の組み方（3年分）
