@@ -90,6 +90,15 @@
     ["壁のクロス", "こぼしたシミを放置"], ["壁のクロス", "ペットのひっかき傷"], ["壁のクロス", "結露を放置して広げたカビ"], ["壁のクロス", "引っ越しの荷物でつけた傷"],
     ["クッションフロア", "こぼしたシミを放置"], ["クッションフロア", "ペットのひっかき傷"], ["クッションフロア", "引っ越しの荷物でつけた傷"],
   ];
+  // 年数で減る問題を逆から問う（上級を7種類にして前の日の上級と重ならないようにする。2026-12-25）。6年で1円までまっすぐ減る：2年で3分の2・3年で半分（DEP と同じ表）
+  const DEPY = [{ y: 3, f: "およそ半分" }, { y: 2, f: "およそ3分の2" }];
+  function depY() {
+    return (R) => {
+      const r = pick(R, ROOMS), di = ri(R, 0, DEPY.length - 1), d = DEPY[di], what = pick(R, ["カーペット", "壁のクロス", "クッションフロア"]);
+      const ys = [1, 2, 3, 4, 5, 6, 7].filter((y) => y !== d.y), opts = shuffle(R, [`${d.y}年`, ...pickN(R, ys, 3).map((y) => `${y}年`)]);
+      return { type: "act", media: "こんなとき", room: r.n, q: `借りた人がつけた傷。${what}の張替えの負担が${d.f}になるのは、住んで何年？`, opts, ans: `${d.y}年`, v: `${ROOMS.indexOf(r)}:${di}:${what}` };
+    };
+  }
   function dep() {
     return (R) => {
       const r = pick(R, ROOMS), di = ri(R, 0, DEP.length - 1), d = DEP[di], [what, how] = pick(R, DAMAGE);
@@ -180,6 +189,11 @@
       make: act([() => "家具のへこみまで、高い修理代を請求された。話し合ってもまとまらない。どこに相談できる？", () => "退去費用の明細に、納得できない行がたくさんある。だれに相談できる？"],
         [() => "消費者ホットライン 188 に電話", () => "188 に電話して、窓口を教えてもらう"],
         [() => "あきらめて、言われた金額をそのまま払う", () => "SNSで、貸した人の名前を出して怒る", () => "敷金はもどらないものと思って忘れる", () => "だまって、払わずに何もせず放っておく", () => "請求書の中身を見ずに、すぐ全部払う"]) },
+    // ---- むずかしい（2026-12-25 に足した7つ目。上のむずかしい6つの並びは変えない）----
+    { id: "nensuY", lv: 2, name: "何年で半分", src: ["gl"],
+      look: "クロスやカーペットは、6年で価値が1円まで下がるとします。",
+      why: "6年で1円までまっすぐ下がるので、住んで2年なら新品の代金のおよそ3分の2、3年ならおよそ半分が借りた人の負担です。",
+      make: depY() },
   ];
   const BY = Object.fromEntries(KINDS.map((k) => [k.id, k]));
   // 2段目「なぜ貸した人？」の3つの分け方（精算書の問題だけ）。中身は各種類の why と同じ資料による（game-dev.md「1問を深くする」）
@@ -209,9 +223,12 @@
   // 同じ問題かを見分ける鍵（画面に出る中身：種類・精算書の部屋・問い・選び肢の組。場面の問題は部屋を出さないので入れない。PR #1 の CodeRabbit）
   const keyOf = (P) => `${P.kind}:${P.type === "bill" ? P.room : ""}:${P.q}:${P.opts.slice().sort().join("/")}`;
 
+  // 上級の種類を7つに足した日（2026-12-28）より前の日は、足す前の6つで今日のむずかしい1問・上級を決める（過去の日の問題を変えない）
+  const HARD7 = "2026-12-28";
+  const hardKindsAt = (date) => (String(date) < HARD7 ? kindsOf(2).filter((x) => x !== "nensuY") : kindsOf(2));
   // 今日の5問（やさしい2・ふつう2・むずかしい1）。種類は重ねない
   function dailyTags(date) {
-    const R = rng(seedOf("day:" + date)), e = pickN(R, kindsOf(0), 2), n = pickN(R, kindsOf(1), 2), h = pickN(R, kindsOf(2), 1);
+    const R = rng(seedOf("day:" + date)), e = pickN(R, kindsOf(0), 2), n = pickN(R, kindsOf(1), 2), h = pickN(R, hardKindsAt(date), 1);
     return [...e, ...n, ...h].map((id, i) => `${id}|${date}:d${i}`);
   }
   // 上級の3問（むずかしいだけ・今日の5問のむずかしいとは別の種類）
@@ -219,13 +236,31 @@
   // 前のやり方（日付だけで3つ引く）では上級の約半分が前の日と同じ種類だった（2026-12-22 おもしろさの見直し）。2026-12-24 より前の日は前のやり方のまま（過去の日は変えない）。
   const NEW_HARD = "2026-12-24";
   function hardOld(date) {
-    const dh = dailyTags(date)[4].split("|")[0], R = rng(seedOf("hard:" + date)), h = pickN(R, kindsOf(2).filter((x) => x !== dh), 3);
+    const dh = dailyTags(date)[4].split("|")[0], R = rng(seedOf("hard:" + date)), h = pickN(R, hardKindsAt(date).filter((x) => x !== dh), 3);
     return h.map((id, i) => `${id}|${date}:h${i}`);
+  }
+  // HARD7 の日から：7種類あるので「前の日の上級」と「今日のむずかしい」を除いても3つ残る（7−3−1）。前の日から順に決めるので、前の日と同じ種類は出ない。
+  const hardMemo = new Map();
+  const dayStr = (n) => new Date(n * 864e5).toISOString().slice(0, 10);
+  function hardNew(date) {
+    const target = Math.floor(Date.parse(date + "T00:00:00Z") / 864e5);
+    let n = Math.floor(Date.parse(HARD7 + "T00:00:00Z") / 864e5);
+    if (!hardMemo.size) hardMemo.set(n - 1, hardTags(dayStr(n - 1)).map((t) => t.split("|")[0]));
+    for (let m = n; m <= target; m++) {
+      if (hardMemo.has(m)) continue;
+      const d = dayStr(m), dh = dailyTags(d)[4].split("|")[0], prev = hardMemo.get(m - 1) || [];
+      const R = rng(seedOf("hard7:" + d)), pool = kindsOf(2).filter((x) => x !== dh && !prev.includes(x));
+      const h = pickN(R, pool, 3);
+      if (h.length < 3) h.push(...pickN(R, kindsOf(2).filter((x) => x !== dh && !h.includes(x)), 3 - h.length));
+      hardMemo.set(m, h);
+    }
+    return hardMemo.get(target).map((id, i) => `${id}|${date}:h${i}`);
   }
   function hardTags(date) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date)) || isNaN(Date.parse(date)) || date < NEW_HARD) return hardOld(date);
+    if (date >= HARD7) return hardNew(date);
     const dh = dailyTags(date)[4].split("|")[0], n = Math.floor(Date.parse(date + "T00:00:00Z") / 864e5);
-    const all = pickN(rng(seedOf("hardhalf:" + Math.floor(n / 14))), kindsOf(2).slice(), 99), cut = Math.ceil(all.length / 2);
+    const all = pickN(rng(seedOf("hardhalf:" + Math.floor(n / 14))), hardKindsAt(date).slice(), 99), cut = Math.ceil(all.length / 2);
     const mine = (n % 2 ? all.slice(cut) : all.slice(0, cut)).filter((x) => x !== dh), other = all.filter((x) => x !== dh && !mine.includes(x));
     const R = rng(seedOf("hard:" + date)), h = pickN(R, mine, 3);
     if (h.length < 3) h.push(...pickN(R, other, 3 - h.length));
