@@ -1,4 +1,4 @@
-// 退去費用だれが払う？の検査。問題の作り方（17種類×3000問：選び肢4つ・答えは1つ・借りた人の行に借りた人のせいの言葉がある・出典がある）・
+// 退去費用だれが払う？の検査。問題の作り方（18種類×3000問：選び肢4つ・答えは1つ・借りた人の行に借りた人のせいの言葉がある・出典がある）・
 // 今日の5問と上級の組み方（3年分）・とことんの並び（何百回作って1回の中で重ならない）・通しで遊ぶ・まちがい・ヒント・続きから・
 // 上級・練習・とことん・きまり帳・実績・カレンダー・あとから・文字の大きさ・言い方（法律の相談にしない）・スマホ幅・PWA・引き継ぎ・見やすさを確かめる。
 // 使い方: node qa/run.mjs   失敗があれば終了コード 1。結果は qa-report/report.md。
@@ -46,12 +46,18 @@ const LORD = /へこみ|跡|日焼け|黄色|あせた|黒ず|画びょう|ピ�
   check(`問題：${G.KINDS.length}種類×${N}問で、選び肢4つ・答えは1つ・借りた人の行と答えの行の目印が合う・出典がある`, Object.keys(bad).length === 0, JSON.stringify(bad));
   const total = Object.values(seen).reduce((a, s) => a + s.size, 0), few = G.KINDS.filter((k) => seen[k.id].size < 30).map((k) => `${k.id}:${seen[k.id].size}`);
   check("問題の数：全部で300通り以上・どの種類も30通り以上（好きなだけ遊んでも同じ問題が続かない。game-dev.md F6）", total >= 300 && few.length === 0, `${total}通り ${few.join(",")}`);
-  { // 上級は前の日の上級と同じ種類を避ける（目安 15% 以下）。2026-12-24 より前の日は前のやり方のまま
-    const D0 = Date.parse("2026-12-24T00:00:00Z"); let same = 0, tot = 0, prev = null;
-    for (let i = 0; i < 56; i++) { const d = new Date(D0 + i * 864e5).toISOString().slice(0, 10), ks = G.hardTags(d).map((t) => t.split("|")[0]); if (new Set(ks).size !== 3) same += 99; if (prev) for (const k of ks) { tot++; if (prev.includes(k)) same++; } prev = ks; }
-    check(`上級：前の日の上級と同じ種類の割合が15%以下（種類が8以下のゲームは35%以下。${same}/${tot}）`, same / tot <= (G.kindsOf(2).length <= 8 ? 0.35 : 0.15), `${same}/${tot}`);
+  { // 上級は前の日の上級と同じ種類を避ける（目安 15% 以下）。2026-12-28 から上級は7種類で、前の日の上級と同じ種類を出さない（0）。それより前の日は前のやり方のまま
+    const D0 = Date.parse("2026-12-28T00:00:00Z"); let same = 0, tot = 0, prev = null;
+    for (let i = 0; i < 1100; i++) { const d = new Date(D0 + i * 864e5).toISOString().slice(0, 10), ks = G.hardTags(d).map((t) => t.split("|")[0]); if (new Set(ks).size !== 3 || ks.includes(G.dailyTags(d)[4].split("|")[0])) same += 99; if (prev) for (const k of ks) { tot++; if (prev.includes(k)) same++; } prev = ks; }
+    check(`上級：2026-12-28 から3年、前の日の上級と同じ種類が0（${same}/${tot}）`, same === 0, `${same}/${tot}`);
+    // 2026-12-28 より前の日は上級を足す前のまま（過去の日の問題を変えない。値は 2026-12-25 に作ったもの）
+    check("上級：2026-12-28 より前の日の上級・今日のむずかしい1問は足す前のまま", G.hardTags("2026-12-26").join() === "nensu|2026-12-26:h0,men|2026-12-26:h1,glass|2026-12-26:h2" && G.dailyTags("2026-12-27")[4] === "tokuyaku|2026-12-27:d4" && G.hardTags("2026-12-27").every((t) => !t.startsWith("nensuY")));
+    // 何年で半分（nensuY）：6年で1円までまっすぐ減る計算（2年で3分の2・3年で半分）と合う
+    const want = { "およそ半分": 3, "およそ3分の2": 2 }; let yb = 0;
+    for (let n = 0; n < 600; n++) { const P = G.make(`nensuY|yy${n}`), f = Object.keys(want).find((x) => P.q.includes(x)); if (!f || P.ans !== `${want[f]}年` || (6 - want[f]) / 6 !== (f === "およそ半分" ? 1 / 2 : 2 / 3) || P.opts.length !== 4 || new Set(P.opts).size !== 4 || P.opts.filter((o) => o === P.ans).length !== 1) yb++; }
+    check("年数で減る問題を逆から問う（何年で半分）の答えが、6年で1円まで減る計算と合う", yb === 0, String(yb));
   }
-  check("問題：種類は17（やさしい4・ふつう7・むずかしい6）", G.KINDS.length === 17 && [0, 1, 2].map((l) => G.kindsOf(l).length).join() === "4,7,6");
+  check("問題：種類は18（やさしい4・ふつう7・むずかしい7）", G.KINDS.length === 18 && [0, 1, 2].map((l) => G.kindsOf(l).length).join() === "4,7,7");
   const longWhy = [], longLook = [], longOpt = [];
   for (const k of G.KINDS) { if ([...k.why].length > 80) longWhy.push(k.id); if ([...k.look].length > 40) longLook.push(k.id); for (let s = 0; s < 200; s++) { const P = G.make(`${k.id}|len${s}`); for (const o of [...P.opts, P.q]) if ([...o].length > 45) longOpt.push(`${k.id}:${o}`); } }
   check("説明は80字以内・ヒントは40字以内・1行は45字以内（やさしい日本語。一文を短く）", !longWhy.length && !longLook.length && !longOpt.length, longWhy.concat(longLook, longOpt.slice(0, 3)).join(","));
@@ -82,7 +88,7 @@ const LORD = /へこみ|跡|日焼け|黄色|あせた|黒ず|画びょう|ピ�
     if (i < 60) [...dk, ...hk].forEach((k) => cover.add(k));
   }
   check("今日の5問（やさしい2・ふつう2・むずかしい1、種類は重ねない）と上級（むずかしい3・今日のむずかしいと別）を3年分作れる", bad.length === 0, bad.slice(0, 5).join(","));
-  check("2か月のうちに17種類が全部出る・前の日と同じ組の日が少ない", cover.size === 17 && sameAsPrev < 20, `${cover.size}種類・前の日と同じ ${sameAsPrev}日`);
+  check("2か月のうちに18種類が全部出る・前の日と同じ組の日が少ない", cover.size === 18 && sameAsPrev < 20, `${cover.size}種類・前の日と同じ ${sameAsPrev}日`);
   // 過去の日の問題が変わらない（data.js を直したときの見張り。値は 2026-11-12 に作ったもの）
   const P0 = G.make(G.dailyTags("2026-11-12")[0]);
   check("第1回（2026-11-12）の1問目が作ったときのまま（並べ替え・削除で過去の日の問題を変えない）", `${P0.kind}:${P0.v}` === PIN, `${P0.kind}:${P0.v}`);
